@@ -1,0 +1,24 @@
+# DarkWatch - Dark Web Threat Analysis Tool
+# Install with: pip install -r requirements.txt
+
+# ── Core (always install) ────────────────────────────────
+requests[socks]          # HTTP requests + SOCKS5 Tor proxy support
+watchdog                 # Efficient filesystem monitoring (Part 1)
+
+# ── Web Interface ─────────────────────────────────────────
+flask                    # Web framework for web UI
+flask-cors               # CORS support for API
+
+# ── File Analysis ────────────────────────────────────────
+yara-python              # YARA rule scanning (Part 2) — may need libssl
+pefile                   # PE executable deep analysis (optional)
+oletools                 # Microsoft Office malware macro analysis (optional)
+
+# ── Reporting ────────────────────────────────────────────
+fpdf2                    # PDF report generation (Part 4)
+
+# ── Notifications ────────────────────────────────────────
+plyer                    # Desktop notifications (cross-platform)
+
+# ── Tor Control (optional advanced) ──────────────────────
+# stem                   # Programmatic Tor control (uncomment if needed)

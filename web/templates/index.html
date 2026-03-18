@@ -1,0 +1,415 @@
+{% extends "base.html" %}
+
+{% set active_page = "dashboard" %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
+    <!-- Stats Overview -->
+    <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+            <div class="card-title">📊 Scan Statistics</div>
+            <span id="last-updated" class="form-label">Loading...</span>
+        </div>
+        <div class="stats-grid" id="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-cyan);">-</div>
+                <div class="stat-label">Total Scans</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-green);">-</div>
+                <div class="stat-label">Clean Files</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-yellow);">-</div>
+                <div class="stat-label">Threats Found</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-red);">-</div>
+                <div class="stat-label">Critical Issues</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">⚡ Quick Actions</div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+            <a href="/scan" class="btn btn-primary" style="justify-content: center;">
+                🔍 Scan a File
+            </a>
+            <a href="/onion" class="btn btn-secondary" style="justify-content: center;">
+                🧅 Analyze .onion Site
+            </a>
+            <button onclick="toggleMonitor()" id="monitor-btn" class="btn btn-secondary" style="justify-content: center;">
+                👁️ Start Monitor
+            </button>
+            <a href="/reports" class="btn btn-secondary" style="justify-content: center;">
+                📋 View Reports
+            </a>
+        </div>
+    </div>
+
+    <!-- System Status -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">🔔 System Status</div>
+        </div>
+        <div id="system-info">
+            <div class="loading">
+                <div class="spinner"></div>
+                Loading...
+            </div>
+        </div>
+    </div>
+
+    <!-- Monitor Activity -->
+    <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+            <div class="card-title">👁️ Monitor Activity (Auto-detected Files)</div>
+            <div style="display: flex; gap: 0.5rem;">
+                <span id="monitor-file-count" class="badge badge-clean">0 files</span>
+                <button onclick="loadMonitorLogs()" class="btn btn-secondary" style="font-size: 0.75rem;">
+                    🔄 Refresh
+                </button>
+            </div>
+        </div>
+        <div class="table-container">
+            <table id="monitor-logs">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Event</th>
+                        <th>File</th>
+                        <th>Severity</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-secondary);">
+                            <div class="loading" style="justify-content: center; padding: 2rem;">
+                                <div class="spinner"></div>
+                                Loading monitor activity...
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p style="margin-top: 1rem; color: var(--text-secondary); font-size: 0.875rem;">
+            💡 <strong>Tip:</strong> Download files to <code>/home/daffyduck/Downloads/</code> and they will be automatically scanned.
+        </p>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+            <div class="card-title">📜 All Recent Activity</div>
+            <button onclick="loadRecentLogs()" class="btn btn-secondary" style="font-size: 0.75rem;">
+                🔄 Refresh
+            </button>
+        </div>
+        <div class="table-container">
+            <table id="recent-logs">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Type</th>
+                        <th>Target</th>
+                        <th>Severity</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-secondary);">
+                            <div class="loading" style="justify-content: center; padding: 2rem;">
+                                <div class="spinner"></div>
+                                Loading logs...
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+console.log('[DASHBOARD] JavaScript loaded');
+
+let monitorRunning = false;
+
+async function loadStats() {
+    console.log('[DASHBOARD] Loading stats...');
+    try {
+        const resp = await fetch('/api/status');
+        console.log('[DASHBOARD] Status response:', resp.status);
+        
+        if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status);
+        }
+        
+        const data = await resp.json();
+        console.log('[DASHBOARD] Stats data:', data);
+        
+        const stats = data.stats || {};
+        const bySeverity = stats.by_severity || {};
+        
+        // Update stat cards
+        const cards = document.querySelectorAll('#stats-grid .stat-card');
+        if (cards.length >= 4) {
+            cards[0].querySelector('.stat-value').textContent = stats.total_scans || 0;
+            cards[1].querySelector('.stat-value').textContent = bySeverity.CLEAN || 0;
+            cards[2].querySelector('.stat-value').textContent = stats.threats_found || 0;
+            cards[3].querySelector('.stat-value').textContent = bySeverity.CRITICAL || 0;
+        }
+        
+        document.getElementById('last-updated').textContent = 
+            'Updated: ' + new Date().toLocaleTimeString();
+        
+        // Update system info
+        const sysInfo = document.getElementById('system-info');
+        const cfg = data.config || {};
+        sysInfo.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                <div style="display: flex; justify-content: space-between;">
+                    <span class="form-label">Monitor Status</span>
+                    <span id="monitor-status-text" style="color: ${data.monitor_running ? 'var(--accent-green)' : 'var(--text-secondary)'}; font-weight: 600;">
+                        ${data.monitor_running ? '🟢 Running' : '⚪ Stopped'}
+                    </span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span class="form-label">YARA Mode</span>
+                    <span>${cfg.yara_fast_mode ? '⚡ Fast' : '🔍 Full'}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span class="form-label">Auto Quarantine</span>
+                    <span>${cfg.auto_quarantine ? '✅ Enabled' : '❌ Disabled'}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span class="form-label">Watch Directory</span>
+                    <span style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        ${cfg.watch_directory || 'N/A'}
+                    </span>
+                </div>
+            </div>
+        `;
+        
+        monitorRunning = data.monitor_running || false;
+        updateMonitorButton();
+        
+    } catch (e) {
+        console.error('[DASHBOARD] Failed to load stats:', e);
+        document.getElementById('last-updated').textContent = 'Error loading data';
+    }
+}
+
+async function loadMonitorLogs() {
+    console.log('[DASHBOARD] Loading monitor logs...');
+    try {
+        const resp = await fetch('/api/monitor/logs');
+        console.log('[DASHBOARD] Monitor logs response:', resp.status);
+        
+        if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status);
+        }
+        
+        const data = await resp.json();
+        console.log('[DASHBOARD] Monitor logs:', data);
+        
+        const tbody = document.querySelector('#monitor-logs tbody');
+        
+        // Update file count
+        const fileCountEl = document.getElementById('monitor-file-count');
+        if (fileCountEl && data.file_count !== undefined) {
+            fileCountEl.textContent = data.file_count + ' files';
+        }
+        
+        if (!data.logs || data.logs.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">
+                        No monitor activity yet.<br>
+                        <small>Download files to ${data.watch_directory || '/home/daffyduck/Downloads/'} to see them here.</small>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        tbody.innerHTML = data.logs.slice().reverse().map(log => {
+            const severityClass = {
+                'CRITICAL': 'badge-critical',
+                'HIGH': 'badge-high',
+                'MEDIUM': 'badge-medium',
+                'LOW': 'badge-low',
+                'CLEAN': 'badge-clean',
+                'INFO': 'badge-clean'
+            }[log.severity] || 'badge-clean';
+            
+            const target = log.target ? log.target.split('/').pop() : 'N/A';
+            const eventType = log.event_type || 'UNKNOWN';
+            
+            let status = '-';
+            if (eventType === 'MONITOR_START') status = '🟢 Monitor Started';
+            else if (eventType === 'MONITOR_STOP') status = '⏹️ Monitor Stopped';
+            else if (eventType === 'FILE_SCAN') status = '✓ Scanned';
+            else if (eventType === 'QUARANTINE') status = '🔒 Quarantined';
+            
+            return `
+                <tr>
+                    <td style="white-space: nowrap;">${formatDate(log.timestamp)}</td>
+                    <td>${eventType}</td>
+                    <td title="${log.target || ''}" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${target}</td>
+                    <td><span class="badge ${severityClass}">${log.severity}</span></td>
+                    <td>${status}</td>
+                </tr>
+            `;
+        }).join('');
+        
+    } catch (e) {
+        console.error('[DASHBOARD] Failed to load monitor logs:', e);
+        const tbody = document.querySelector('#monitor-logs tbody');
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" style="text-align: center; padding: 2rem; color: var(--accent-red);">
+                    Error loading monitor logs: ${e.message}
+                </td>
+            </tr>
+        `;
+    }
+}
+
+async function loadRecentLogs() {
+    console.log('[DASHBOARD] Loading recent logs...');
+    try {
+        const resp = await fetch('/api/logs?limit=20');
+        console.log('[DASHBOARD] Logs response:', resp.status);
+        
+        if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status);
+        }
+        
+        const data = await resp.json();
+        console.log('[DASHBOARD] Logs count:', data.logs ? data.logs.length : 0);
+        
+        const tbody = document.querySelector('#recent-logs tbody');
+        
+        if (!data.logs || data.logs.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">
+                        No activity recorded yet. Start scanning!
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        tbody.innerHTML = data.logs.slice().reverse().map(log => {
+            const severityClass = {
+                'CRITICAL': 'badge-critical',
+                'HIGH': 'badge-high',
+                'MEDIUM': 'badge-medium',
+                'LOW': 'badge-low',
+                'CLEAN': 'badge-clean',
+                'INFO': 'badge-clean'
+            }[log.severity] || 'badge-clean';
+            
+            const target = log.target ? log.target.split('/').pop() : 'N/A';
+            const details = log.details?.findings?.slice(0, 2).join(', ') || '-';
+            
+            return `
+                <tr>
+                    <td style="white-space: nowrap;">${formatDate(log.timestamp)}</td>
+                    <td>${log.event_type || 'UNKNOWN'}</td>
+                    <td title="${log.target || ''}" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${target}</td>
+                    <td><span class="badge ${severityClass}">${log.severity || 'UNKNOWN'}</span></td>
+                    <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis;" title="${details}">${details}</td>
+                </tr>
+            `;
+        }).join('');
+        
+    } catch (e) {
+        console.error('[DASHBOARD] Failed to load logs:', e);
+        const tbody = document.querySelector('#recent-logs tbody');
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" style="text-align: center; padding: 2rem; color: var(--accent-red);">
+                    Error loading logs: ${e.message}
+                </td>
+            </tr>
+        `;
+    }
+}
+
+async function toggleMonitor() {
+    const btn = document.getElementById('monitor-btn');
+    btn.disabled = true;
+    
+    try {
+        if (monitorRunning) {
+            const resp = await fetch('/api/monitor/stop', { method: 'POST' });
+            const data = await resp.json();
+            if (resp.ok) {
+                showToast('Monitor stopping...', 'info');
+                monitorRunning = false;
+            } else {
+                showToast(data.error || 'Failed to stop monitor', 'error');
+            }
+        } else {
+            const resp = await fetch('/api/monitor/start', { 
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            });
+            const data = await resp.json();
+            if (resp.ok) {
+                showToast('Monitor started on ' + (data.watch_directory || 'Downloads'), 'success');
+                monitorRunning = true;
+            } else {
+                showToast(data.error || 'Failed to start monitor', 'error');
+            }
+        }
+        updateMonitorButton();
+        // Reload stats and logs after a short delay
+        setTimeout(() => {
+            loadStats();
+            loadMonitorLogs();
+        }, 1000);
+    } catch (e) {
+        console.error('[DASHBOARD] Monitor toggle error:', e);
+        showToast('Network error: ' + e.message, 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function updateMonitorButton() {
+    const btn = document.getElementById('monitor-btn');
+    if (monitorRunning) {
+        btn.innerHTML = '⏹️ Stop Monitor';
+        btn.className = 'btn btn-danger';
+    } else {
+        btn.innerHTML = '👁️ Start Monitor';
+        btn.className = 'btn btn-secondary';
+    }
+}
+
+// Load data on page load
+console.log('[DASHBOARD] Initializing...');
+loadStats();
+loadMonitorLogs();
+loadRecentLogs();
+
+// Refresh every 5 seconds (faster for monitor)
+setInterval(() => {
+    loadStats();
+    loadMonitorLogs();
+    loadRecentLogs();
+}, 5000);
+{% endblock %}

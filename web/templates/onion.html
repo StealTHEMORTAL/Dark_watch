@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+
+{% set active_page = "onion" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">🧅 .onion Site Analyzer</div>
+        <span class="form-label">Analyze dark web sites for phishing, trackers, crypto wallets, and threats.</span>
+    </div>
+    
+    <div id="input-section">
+        <div class="form-group">
+            <label class="form-label">.onion URL</label>
+            <input type="text" id="onion-url" class="form-input" 
+                   placeholder="http://exampledarksite.onion" 
+                   style="font-family: monospace;">
+            <p style="margin-top: 0.5rem; color: var(--text-secondary); font-size: 0.875rem;">
+                ⚠️ Make sure Tor is running on port 9050 (or specify custom port below)
+            </p>
+        </div>
+        
+        <div class="form-group">
+            <label class="form-label">Tor SOCKS Port (optional)</label>
+            <input type="number" id="tor-port" class="form-input" value="9050" style="max-width: 150px;">
+        </div>
+        
+        <button onclick="startOnionScan()" class="btn btn-primary" style="width: 100%; justify-content: center;">
+            🔍 Analyze Site
+        </button>
+    </div>
+    
+    <!-- Progress -->
+    <div id="scanning-section" style="display: none; text-align: center; padding: 3rem;">
+        <div class="spinner" style="width: 48px; height: 48px; margin: 0 auto 1rem;"></div>
+        <h3>Analyzing .onion site...</h3>
+        <p style="color: var(--text-secondary);" id="scanning-url"></p>
+        <p style="color: var(--text-secondary); font-size: 0.875rem; margin-top: 1rem;" id="scanning-status">
+            Initializing...
+        </p>
+    </div>
+    
+    <!-- Results -->
+    <div id="results-section" style="display: none;">
+        <div id="result-alert"></div>
+        
+        <div class="card" style="background: var(--bg-dark);">
+            <div class="card-header">
+                <div class="card-title">📝 Analysis Output</div>
+                <span id="scan-status"></span>
+            </div>
+            <div class="terminal" id="terminal-output"></div>
+        </div>
+        
+        <div style="margin-top: 1.5rem; display: flex; gap: 0.75rem;">
+            <button onclick="resetScan()" class="btn btn-primary">
+                🧅 Analyze Another Site
+            </button>
+            <button onclick="copyOutput()" class="btn btn-secondary">
+                📋 Copy Output
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 1.5rem;">
+    <div class="card-header">
+        <div class="card-title">ℹ️ What We Analyze</div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+        <div class="stat-card">
+            <div class="threat-icon">🔗</div>
+            <div style="font-weight: 600; margin-top: 0.5rem;">Links</div>
+            <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                Clearnet, .onion, social media, crypto payment links
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="threat-icon">📧</div>
+            <div style="font-weight: 600; margin-top: 0.5rem;">Emails</div>
+            <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                Contact addresses, anonymous providers
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="threat-icon">₿</div>
+            <div style="font-weight: 600; margin-top: 0.5rem;">Crypto Wallets</div>
+            <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                BTC, ETH, XMR, LTC addresses
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="threat-icon">📝</div>
+            <div style="font-weight: 600; margin-top: 0.5rem;">Forms & Scripts</div>
+            <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                Login forms, JavaScript obfuscation
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="threat-icon">🎣</div>
+            <div style="font-weight: 600; margin-top: 0.5rem;">Phishing</div>
+            <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                Brand impersonation, scam language
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="threat-icon">🖼️</div>
+            <div style="font-weight: 600; margin-top: 0.5rem;">Images & Iframes</div>
+            <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                Clearnet image sources (IP leak risk)
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+console.log('[ONION] JavaScript loaded');
+
+let currentTaskId = null;
+let pollInterval = null;
+let pollCount = 0;
+
+async function startOnionScan() {
+    const url = document.getElementById('onion-url').value.trim();
+    const port = parseInt(document.getElementById('tor-port').value) || 9050;
+    
+    console.log('[ONION] Starting scan for:', url);
+    
+    if (!url) {
+        showToast('Please enter a .onion URL', 'error');
+        return;
+    }
+    
+    if (!url.includes('.onion')) {
+        showToast('Warning: URL does not contain .onion', 'warning');
+    }
+    
+    // Reset
+    pollCount = 0;
+    if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+    }
+    
+    // Show scanning UI
+    document.getElementById('input-section').style.display = 'none';
+    document.getElementById('scanning-section').style.display = 'block';
+    document.getElementById('results-section').style.display = 'none';
+    document.getElementById('scanning-url').textContent = url;
+    document.getElementById('scanning-status').textContent = 'Sending request...';
+    
+    try {
+        console.log('[ONION] Sending request to /api/onion');
+        const response = await fetch('/api/onion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url, tor_port: port })
+        });
+        
+        console.log('[ONION] Response status:', response.status);
+        const data = await response.json();
+        console.log('[ONION] Response data:', data);
+        
+        if (data.error) {
+            showToast('Error: ' + data.error, 'error');
+            resetScan();
+            return;
+        }
+        
+        if (!data.success) {
+            showToast('Failed to start analysis', 'error');
+            resetScan();
+            return;
+        }
+        
+        currentTaskId = data.task_id;
+        showToast('Analysis started! Waiting for results...', 'info');
+        document.getElementById('scanning-status').textContent = 'Analysis running... (this may take 30-60 seconds)';
+        
+        // Start polling for results
+        pollInterval = setInterval(() => checkTaskStatus(currentTaskId), 3000);
+        
+    } catch (error) {
+        console.error('[ONION] Network error:', error);
+        showToast('Network error - is the server running? ' + error.message, 'error');
+        resetScan();
+    }
+}
+
+async function checkTaskStatus(taskId) {
+    pollCount++;
+    console.log(`[ONION] Polling task ${taskId}, attempt ${pollCount}`);
+    
+    try {
+        const response = await fetch(`/api/tasks/${taskId}`);
+        console.log('[ONION] Task status response:', response.status);
+        
+        if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+        }
+        
+        const data = await response.json();
+        console.log('[ONION] Task data:', data);
+        
+        // Update status text
+        const statusText = data.status ? data.status.toUpperCase() : 'UNKNOWN';
+        document.getElementById('scanning-status').textContent = 
+            `Status: ${statusText} (poll #${pollCount})`;
+        
+        if (data.status === 'complete') {
+            clearInterval(pollInterval);
+            pollInterval = null;
+            displayResults(data.result);
+        } else if (data.status === 'error') {
+            clearInterval(pollInterval);
+            pollInterval = null;
+            showToast('Analysis failed: ' + (data.error || 'Unknown error'), 'error');
+            displayResults({
+                success: false,
+                error: data.error || 'Unknown error',
+                output: data.partial_output || ''
+            });
+        }
+        // Otherwise still running, keep polling
+        
+    } catch (error) {
+        console.error('[ONION] Poll error:', error);
+        // Don't stop polling on network error, might be temporary
+        if (pollCount > 60) {  // Stop after ~3 minutes
+            clearInterval(pollInterval);
+            pollInterval = null;
+            showToast('Polling timeout - check server logs', 'error');
+            resetScan();
+        }
+    }
+}
+
+function displayResults(result) {
+    console.log('[ONION] Displaying results:', result);
+    
+    document.getElementById('scanning-section').style.display = 'none';
+    document.getElementById('results-section').style.display = 'block';
+    
+    const alertEl = document.getElementById('result-alert');
+    const statusEl = document.getElementById('scan-status');
+    
+    if (result && result.success) {
+        alertEl.innerHTML = '<div class="alert alert-success">✓ Analysis complete!</div>';
+        statusEl.innerHTML = '<span class="badge badge-clean">Complete</span>';
+    } else {
+        const errorMsg = result && result.error ? result.error : 'Analysis failed';
+        alertEl.innerHTML = `<div class="alert alert-error">❌ ${errorMsg}</div>`;
+        statusEl.innerHTML = '<span class="badge badge-critical">Failed</span>';
+    }
+    
+    // Display terminal output
+    const terminal = document.getElementById('terminal-output');
+    const output = result && result.output ? result.output : 
+                   (result && result.partial_output ? result.partial_output : 'No output available');
+    
+    // Convert ANSI colors to HTML (basic)
+    let htmlOutput = output
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    
+    // Highlight key sections
+    htmlOutput = htmlOutput
+        .replace(/\[CRITICAL\]/g, '<span style="color: #f85149; font-weight: bold;">[CRITICAL]</span>')
+        .replace(/\[HIGH\]/g, '<span style="color: #ff7b72; font-weight: bold;">[HIGH]</span>')
+        .replace(/\[MEDIUM\]/g, '<span style="color: #d29922; font-weight: bold;">[MEDIUM]</span>')
+        .replace(/\[CLEAN\]/g, '<span style="color: #3fb950; font-weight: bold;">[CLEAN]</span>')
+        .replace(/(RISK SCORE.*:\s*\d+\/100)/g, '<span style="color: #58a6ff; font-weight: bold;">$1</span>')
+        .replace(/(VERDICT.*:.*)/g, '<span style="color: #a371f7; font-weight: bold; font-size: 1.1em;">$1</span>');
+    
+    terminal.innerHTML = htmlOutput.split('\n').map(line => 
+        `<div class="terminal-line">${line || '&nbsp;'}</div>`
+    ).join('');
+    
+    // Scroll to bottom
+    terminal.scrollTop = terminal.scrollHeight;
+}
+
+function resetScan() {
+    console.log('[ONION] Resetting scan');
+    
+    if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+    }
+    currentTaskId = null;
+    pollCount = 0;
+    
+    document.getElementById('input-section').style.display = 'block';
+    document.getElementById('scanning-section').style.display = 'none';
+    document.getElementById('results-section').style.display = 'none';
+    document.getElementById('onion-url').value = '';
+}
+
+function copyOutput() {
+    const terminal = document.getElementById('terminal-output');
+    const text = terminal.innerText;
+    
+    navigator.clipboard.writeText(text).then(() => {
+        showToast('Output copied to clipboard!', 'success');
+    }).catch(() => {
+        showToast('Failed to copy', 'error');
+    });
+}
+{% endblock %}

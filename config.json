@@ -1,0 +1,23 @@
+{
+  "watch_directory": "/home/daffyduck/Downloads/",
+  "scan_interval_seconds": 5,
+  "virustotal_api_key": "3c9ef2544f999576f54886e979af67e872f3267e6feea7f4efca1e2a6b1095cb",
+  "tor_socks_port": 9050,
+  "tor_control_port": 9051,
+  "notifications_enabled": true,
+  "log_file": "./logs/darkwatch.log",
+  "report_dir": "./reports",
+  "threat_intel_feeds": [
+    "https://urlhaus-api.abuse.ch/v1/",
+    "https://feodotracker.abuse.ch/downloads/ipblocklist.json"
+  ],
+  "yara_rules_dir": "/home/daffyduck/Downloads/darkweb_threat_tool/yara_rules_dir/rules",
+  "max_file_size_mb": 100,
+  "auto_quarantine": false,
+  "quarantine_dir": "./quarantine",
+  "smtp_host": "",
+  "smtp_port": 587,
+  "smtp_user": "",
+  "smtp_pass": "",
+  "alert_email": ""
+}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% set active_page = "test" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">🧪 API Test Page</div>
+        <span class="form-label">Test if the API endpoints are working</span>
+    </div>
+    
+    <div style="display: grid; gap: 1rem;">
+        <button onclick="testStatus()" class="btn btn-primary">Test /api/status</button>
+        <button onclick="testLogs()" class="btn btn-primary">Test /api/logs</button>
+        <button onclick="testConfig()" class="btn btn-primary">Test /api/config</button>
+    </div>
+    
+    <div class="card" style="margin-top: 1.5rem; background: var(--bg-dark);">
+        <div class="card-header">
+            <div class="card-title">📋 Results</div>
+            <button onclick="clearResults()" class="btn btn-secondary" style="font-size: 0.75rem;">Clear</button>
+        </div>
+        <div id="test-results" class="terminal" style="min-height: 200px;">
+            <div class="terminal-line">Click a button above to test an API endpoint...</div>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 1.5rem;">
+    <div class="card-header">
+        <div class="card-title">📁 Test File Upload</div>
+    </div>
+    <input type="file" id="test-file" class="form-input" style="margin-bottom: 1rem;">
+    <button onclick="testUpload()" class="btn btn-primary">Upload & Scan Test</button>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+function log(message, type = 'info') {
+    const results = document.getElementById('test-results');
+    const line = document.createElement('div');
+    line.className = 'terminal-line';
+    const timestamp = new Date().toLocaleTimeString();
+    line.textContent = `[${timestamp}] ${message}`;
+    
+    if (type === 'error') line.style.color = 'var(--accent-red)';
+    if (type === 'success') line.style.color = 'var(--accent-green)';
+    if (type === 'warn') line.style.color = 'var(--accent-yellow)';
+    
+    results.appendChild(line);
+    results.scrollTop = results.scrollHeight;
+}
+
+function clearResults() {
+    document.getElementById('test-results').innerHTML = '<div class="terminal-line">Results cleared. Click a button to test...</div>';
+}
+
+async function testStatus() {
+    log('Testing /api/status...');
+    try {
+        const start = Date.now();
+        const response = await fetch('/api/status');
+        const elapsed = Date.now() - start;
+        
+        log(`Response status: ${response.status} (${elapsed}ms)`);
+        
+        const data = await response.json();
+        log(`Server status: ${data.status}`, data.status === 'online' ? 'success' : 'error');
+        log(`Version: ${data.version}`);
+        log(`Monitor running: ${data.monitor_running}`);
+        log(`Total scans: ${data.stats?.total_scans || 0}`);
+        
+    } catch (error) {
+        log(`ERROR: ${error.message}`, 'error');
+        log('Is the server running? Check console for details.', 'warn');
+        console.error(error);
+    }
+}
+
+async function testLogs() {
+    log('Testing /api/logs...');
+    try {
+        const response = await fetch('/api/logs?limit=5');
+        log(`Response status: ${response.status}`);
+        
+        const data = await response.json();
+        log(`Found ${data.count} logs`, 'success');
+        
+        if (data.logs && data.logs.length > 0) {
+            data.logs.slice(0, 3).forEach((log, i) => {
+                log(`  [${i+1}] ${log.event_type} - ${log.severity} - ${log.target?.split('/').pop()}`);
+            });
+        }
+    } catch (error) {
+        log(`ERROR: ${error.message}`, 'error');
+        console.error(error);
+    }
+}
+
+async function testConfig() {
+    log('Testing /api/config...');
+    try {
+        const response = await fetch('/api/config');
+        log(`Response status: ${response.status}`);
+        
+        const data = await response.json();
+        const keys = Object.keys(data);
+        log(`Found ${keys.length} config keys`, 'success');
+        log(`Watch dir: ${data.watch_directory}`);
+        log(`YARA fast mode: ${data.yara_fast_mode}`);
+    } catch (error) {
+        log(`ERROR: ${error.message}`, 'error');
+        console.error(error);
+    }
+}
+
+async function testUpload() {
+    const fileInput = document.getElementById('test-file');
+    if (!fileInput.files.length) {
+        log('Please select a file first', 'warn');
+        return;
+    }
+    
+    const file = fileInput.files[0];
+    log(`Uploading ${file.name} (${file.size} bytes)...`);
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('virustotal', 'false');
+    
+    try {
+        const start = Date.now();
+        const response = await fetch('/api/scan', {
+            method: 'POST',
+            body: formData
+        });
+        const elapsed = Date.now() - start;
+        
+        log(`Response status: ${response.status} (${elapsed}ms)`);
+        
+        const data = await response.json();
+        
+        if (data.error) {
+            log(`Server error: ${data.error}`, 'error');
+        } else if (data.success) {
+            log('Upload & scan SUCCESS!', 'success');
+            log(`Severity: ${data.result?.severity || 'unknown'}`);
+            log(`File type: ${data.result?.file_type || 'unknown'}`);
+            log(`Threats found: ${data.result?.threats?.length || 0}`);
+        } else {
+            log('Unknown response format', 'warn');
+            console.log(data);
+        }
+    } catch (error) {
+        log(`ERROR: ${error.message}`, 'error');
+        console.error(error);
+    }
+}
+
+// Auto-run status test on page load
+setTimeout(testStatus, 500);
+{% endblock %}

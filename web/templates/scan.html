@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+
+{% set active_page = "scan" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div class="card-title">🔍 File Threat Analysis</div>
+        <span class="form-label">Upload a file to scan for threats using YARA rules, hash analysis, and more.</span>
+    </div>
+    
+    <!-- Upload Zone -->
+    <div id="upload-section">
+        <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+            <div style="font-size: 3rem; margin-bottom: 1rem;">📁</div>
+            <h3 style="margin-bottom: 0.5rem;">Drop file here or click to browse</h3>
+            <p style="color: var(--text-secondary);">
+                Maximum file size: 500MB<br>
+                Supported: All file types (EXE, PDF, Office, Archives, etc.)
+            </p>
+        </div>
+        <input type="file" id="file-input" style="display: none;" onchange="handleFileSelect(event)">
+        
+        <div style="margin-top: 1rem; display: flex; align-items: center; gap: 1rem;">
+            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                <input type="checkbox" id="virustotal-check" class="form-input" style="width: auto;">
+                <span>Check with VirusTotal (requires API key)</span>
+            </label>
+        </div>
+    </div>
+    
+    <!-- Scanning Progress -->
+    <div id="scanning-section" style="display: none; text-align: center; padding: 3rem;">
+        <div class="spinner" style="width: 48px; height: 48px; margin: 0 auto 1rem;"></div>
+        <h3>Scanning file...</h3>
+        <p style="color: var(--text-secondary);" id="scanning-filename"></p>
+    </div>
+    
+    <!-- Scan Results -->
+    <div id="results-section" style="display: none;">
+        <div id="result-alert"></div>
+        
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+            <!-- Severity Card -->
+            <div class="stat-card">
+                <div class="stat-label">Threat Level</div>
+                <div class="stat-value" id="result-severity">-</div>
+            </div>
+            
+            <!-- File Type -->
+            <div class="stat-card">
+                <div class="stat-label">File Type</div>
+                <div class="stat-value" id="result-type" style="font-size: 1.25rem;">-</div>
+            </div>
+            
+            <!-- Entropy -->
+            <div class="stat-card">
+                <div class="stat-label">Entropy</div>
+                <div class="stat-value" id="result-entropy">-</div>
+            </div>
+            
+            <!-- File Size -->
+            <div class="stat-card">
+                <div class="stat-label">File Size</div>
+                <div class="stat-value" id="result-size">-</div>
+            </div>
+        </div>
+        
+        <!-- Hashes -->
+        <div class="card" style="background: var(--bg-dark);">
+            <div class="card-header" style="padding: 0.75rem 1rem;">
+                <div class="card-title" style="font-size: 1rem;">📋 File Hashes</div>
+            </div>
+            <div style="font-family: monospace; font-size: 0.8125rem;">
+                <div style="display: flex; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border);">
+                    <span style="color: var(--text-secondary);">MD5:</span>
+                    <span id="hash-md5" style="word-break: break-all;">-</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border);">
+                    <span style="color: var(--text-secondary);">SHA1:</span>
+                    <span id="hash-sha1" style="word-break: break-all;">-</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 0.5rem;">
+                    <span style="color: var(--text-secondary);">SHA256:</span>
+                    <span id="hash-sha256" style="word-break: break-all;">-</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Threats Found -->
+        <div class="card" style="background: var(--bg-dark); margin-top: 1rem;">
+            <div class="card-header" style="padding: 0.75rem 1rem;">
+                <div class="card-title" style="font-size: 1rem;">⚠️ Threats Detected</div>
+            </div>
+            <div id="threats-list">
+                <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">
+                    No threats detected
+                </p>
+            </div>
+        </div>
+        
+        <!-- YARA Matches -->
+        <div id="yara-section" class="card" style="background: var(--bg-dark); margin-top: 1rem; display: none;">
+            <div class="card-header" style="padding: 0.75rem 1rem;">
+                <div class="card-title" style="font-size: 1rem;">🎯 YARA Rule Matches</div>
+            </div>
+            <div id="yara-list"></div>
+        </div>
+        
+        <!-- VirusTotal -->
+        <div id="vt-section" class="card" style="background: var(--bg-dark); margin-top: 1rem; display: none;">
+            <div class="card-header" style="padding: 0.75rem 1rem;">
+                <div class="card-title" style="font-size: 1rem;">🌐 VirusTotal Results</div>
+            </div>
+            <div id="vt-result"></div>
+        </div>
+        
+        <div style="margin-top: 1.5rem; display: flex; gap: 0.75rem;">
+            <button onclick="resetScan()" class="btn btn-primary">
+                🔍 Scan Another File
+            </button>
+            <button onclick="window.print()" class="btn btn-secondary">
+                🖨️ Print Report
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+
+// Drag and drop
+uploadZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadZone.classList.add('dragover');
+});
+
+uploadZone.addEventListener('dragleave', () => {
+    uploadZone.classList.remove('dragover');
+});
+
+uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    
+    if (e.dataTransfer.files.length) {
+        handleFile(e.dataTransfer.files[0]);
+    }
+});
+
+function handleFileSelect(event) {
+    if (event.target.files.length) {
+        handleFile(event.target.files[0]);
+    }
+}
+
+async function handleFile(file) {
+    console.log('[SCAN] Starting scan for file:', file.name);
+    
+    // Show scanning UI
+    document.getElementById('upload-section').style.display = 'none';
+    document.getElementById('scanning-section').style.display = 'block';
+    document.getElementById('results-section').style.display = 'none';
+    document.getElementById('scanning-filename').textContent = file.name;
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('virustotal', document.getElementById('virustotal-check').checked ? 'true' : 'false');
+    
+    try {
+        console.log('[SCAN] Sending request to /api/scan');
+        const response = await fetch('/api/scan', {
+            method: 'POST',
+            body: formData
+        });
+        
+        console.log('[SCAN] Response status:', response.status);
+        const data = await response.json();
+        console.log('[SCAN] Response data:', data);
+        
+        if (data.error) {
+            showToast('Error: ' + data.error, 'error');
+            resetScan();
+            return;
+        }
+        
+        if (!data.success) {
+            showToast('Scan failed: Unknown error', 'error');
+            resetScan();
+            return;
+        }
+        
+        displayResults(data.result);
+        showToast('Scan completed!', 'success');
+        
+    } catch (error) {
+        console.error('[SCAN] Network error:', error);
+        showToast('Network error - is the server running? ' + error.message, 'error');
+        resetScan();
+    }
+}
+
+function displayResults(result) {
+    document.getElementById('scanning-section').style.display = 'none';
+    document.getElementById('results-section').style.display = 'block';
+    
+    // Severity badge
+    const severityEl = document.getElementById('result-severity');
+    severityEl.textContent = result.severity;
+    const severityColors = {
+        'CRITICAL': 'var(--accent-red)',
+        'HIGH': '#ff7b72',
+        'MEDIUM': 'var(--accent-yellow)',
+        'LOW': 'var(--accent-cyan)',
+        'CLEAN': 'var(--accent-green)'
+    };
+    severityEl.style.color = severityColors[result.severity] || 'var(--text-primary)';
+    
+    // Alert
+    const alertEl = document.getElementById('result-alert');
+    if (result.severity === 'CRITICAL') {
+        alertEl.innerHTML = '<div class="alert alert-error">⛔ CRITICAL THREAT DETECTED! Extreme caution advised.</div>';
+    } else if (result.severity === 'HIGH') {
+        alertEl.innerHTML = '<div class="alert alert-error">🔴 HIGH RISK — Proceed with caution.</div>';
+    } else if (result.severity === 'MEDIUM') {
+        alertEl.innerHTML = '<div class="alert alert-warning">⚠️ Moderate risk detected.</div>';
+    } else {
+        alertEl.innerHTML = '<div class="alert alert-success">✓ File appears clean based on available checks.</div>';
+    }
+    
+    // Basic info
+    document.getElementById('result-type').textContent = result.file_type;
+    document.getElementById('result-entropy').textContent = result.entropy.toFixed(4);
+    document.getElementById('result-size').textContent = formatBytes(result.size);
+    
+    // Hashes
+    document.getElementById('hash-md5').textContent = result.hashes.md5;
+    document.getElementById('hash-sha1').textContent = result.hashes.sha1;
+    document.getElementById('hash-sha256').textContent = result.hashes.sha256;
+    
+    // Threats
+    const threatsList = document.getElementById('threats-list');
+    if (result.threats && result.threats.length > 0) {
+        threatsList.innerHTML = result.threats.map(t => {
+            const icons = { 'CRITICAL': '⛔', 'HIGH': '🔴', 'MEDIUM': '⚠️', 'LOW': 'ℹ️' };
+            const colors = { 
+                'CRITICAL': 'var(--accent-red)', 
+                'HIGH': '#ff7b72', 
+                'MEDIUM': 'var(--accent-yellow)', 
+                'LOW': 'var(--accent-cyan)' 
+            };
+            return `
+                <div class="threat-item">
+                    <span class="threat-icon">${icons[t.level] || 'ℹ️'}</span>
+                    <span style="color: ${colors[t.level] || 'var(--text-primary)'}; font-weight: 600;">${t.level}</span>
+                    <span>${t.message}</span>
+                </div>
+            `;
+        }).join('');
+    } else {
+        threatsList.innerHTML = `
+            <div class="threat-item" style="justify-content: center; color: var(--accent-green);">
+                <span class="threat-icon">✓</span>
+                <span>No threats detected</span>
+            </div>
+        `;
+    }
+    
+    // YARA matches
+    if (result.yara_matches && result.yara_matches.length > 0) {
+        document.getElementById('yara-section').style.display = 'block';
+        document.getElementById('yara-list').innerHTML = result.yara_matches.map(m => `
+            <div class="threat-item">
+                <span class="threat-icon">🎯</span>
+                <span style="font-family: monospace; font-size: 0.875rem;">${m}</span>
+            </div>
+        `).join('');
+    }
+    
+    // VirusTotal
+    if (result.virustotal) {
+        document.getElementById('vt-section').style.display = 'block';
+        const vt = result.virustotal;
+        if (vt.error) {
+            document.getElementById('vt-result').innerHTML = `
+                <div class="alert alert-warning">⚠️ ${vt.error}</div>
+            `;
+        } else {
+            const mal = vt.malicious || 0;
+            const total = vt.total_engines || 0;
+            const color = mal > 5 ? 'var(--accent-red)' : mal > 0 ? 'var(--accent-yellow)' : 'var(--accent-green)';
+            
+            document.getElementById('vt-result').innerHTML = `
+                <div style="display: flex; align-items: center; gap: 1rem; padding: 1rem;">
+                    <div style="font-size: 2.5rem; font-weight: 700; color: ${color};">
+                        ${mal}/${total}
+                    </div>
+                    <div>
+                        <div style="font-weight: 600;">Engines flagged this file</div>
+                        <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                            ${mal === 0 ? '✓ Clean reputation' : mal > 5 ? '⛔ Known malware!' : '⚠️ Suspicious file'}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+    }
+}
+
+function resetScan() {
+    document.getElementById('upload-section').style.display = 'block';
+    document.getElementById('scanning-section').style.display = 'none';
+    document.getElementById('results-section').style.display = 'none';
+    document.getElementById('file-input').value = '';
+    document.getElementById('yara-section').style.display = 'none';
+    document.getElementById('vt-section').style.display = 'none';
+}
+{% endblock %}

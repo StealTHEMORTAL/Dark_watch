@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>DarkWatch Simple Test</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 50px auto; padding: 20px; background: #1a1a2e; color: #eee; }
+        .box { background: #16213e; padding: 20px; border-radius: 10px; margin: 20px 0; }
+        button { padding: 10px 20px; background: #0f3460; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #e94560; }
+        #output { background: #0f0f23; padding: 15px; border-radius: 5px; font-family: monospace; white-space: pre-wrap; min-height: 100px; }
+        .success { color: #4ecca3; }
+        .error { color: #e94560; }
+        input[type="file"] { margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <h1>🛡️ DarkWatch Web Test</h1>
+    
+    <div class="box">
+        <h2>Test 1: API Status</h2>
+        <button onclick="testStatus()">Test /api/status</button>
+    </div>
+    
+    <div class="box">
+        <h2>Test 2: File Upload</h2>
+        <input type="file" id="testFile">
+        <button onclick="testUpload()">Upload & Scan</button>
+    </div>
+    
+    <div class="box">
+        <h2>Output:</h2>
+        <div id="output">Click a button to test...</div>
+    </div>
+
+    <script>
+        function log(msg, type = 'info') {
+            const out = document.getElementById('output');
+            const time = new Date().toLocaleTimeString();
+            const color = type === 'error' ? 'error' : type === 'success' ? 'success' : '';
+            out.innerHTML += `<div class="${color}">[${time}] ${msg}</div>`;
+        }
+        
+        async function testStatus() {
+            document.getElementById('output').innerHTML = '';
+            log('Testing API status...');
+            
+            try {
+                const resp = await fetch('/api/status');
+                log('Response: ' + resp.status, resp.ok ? 'success' : 'error');
+                
+                const data = await resp.json();
+                log('Server status: ' + data.status, 'success');
+                log('Total scans: ' + data.stats.total_scans);
+                log('Threats found: ' + data.stats.threats_found);
+            } catch (e) {
+                log('ERROR: ' + e.message, 'error');
+            }
+        }
+        
+        async function testUpload() {
+            document.getElementById('output').innerHTML = '';
+            const fileInput = document.getElementById('testFile');
+            
+            if (!fileInput.files.length) {
+                log('Please select a file first!', 'error');
+                return;
+            }
+            
+            const file = fileInput.files[0];
+            log('Uploading: ' + file.name + ' (' + file.size + ' bytes)');
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('virustotal', 'false');
+            
+            try {
+                const start = Date.now();
+                const resp = await fetch('/api/scan', {
+                    method: 'POST',
+                    body: formData
+                });
+                const elapsed = Date.now() - start;
+                
+                log('Response: ' + resp.status + ' (' + elapsed + 'ms)', resp.ok ? 'success' : 'error');
+                
+                const data = await resp.json();
+                
+                if (data.error) {
+                    log('Error: ' + data.error, 'error');
+                } else if (data.success) {
+                    log('SCAN SUCCESS!', 'success');
+                    log('File: ' + data.result.file);
+                    log('Severity: ' + data.result.severity);
+                    log('File Type: ' + data.result.file_type);
+                    log('Entropy: ' + data.result.entropy);
+                    log('MD5: ' + data.result.hashes.md5);
+                    log('YARA Matches: ' + data.result.yara_matches.length);
+                    log('Threats: ' + data.result.threats.length);
+                }
+            } catch (e) {
+                log('ERROR: ' + e.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+
+{% set active_page = "reports" %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
+    <!-- Summary Stats -->
+    <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+            <div class="card-title">📋 Threat Report Summary</div>
+            <div style="display: flex; gap: 0.5rem;">
+                <button onclick="loadReport('summary')" class="btn btn-secondary" style="font-size: 0.75rem;">
+                    Summary
+                </button>
+                <button onclick="loadReport('full')" class="btn btn-secondary" style="font-size: 0.75rem;">
+                    Full Report
+                </button>
+                <button onclick="exportPDF()" class="btn btn-primary" style="font-size: 0.75rem;">
+                    📄 Export PDF
+                </button>
+            </div>
+        </div>
+        
+        <div id="report-loading" class="loading" style="justify-content: center; padding: 2rem;">
+            <div class="spinner"></div>
+            Loading report...
+        </div>
+        
+        <div id="report-content" style="display: none;">
+            <div class="stats-grid" id="report-stats">
+                <!-- Populated by JS -->
+            </div>
+            
+            <div style="margin-top: 1.5rem;">
+                <h4 style="margin-bottom: 1rem;">Severity Distribution</h4>
+                <div id="severity-bars">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Recent Events -->
+    <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+            <div class="card-title">📜 Recent Events (Last 50)</div>
+            <button onclick="loadEvents()" class="btn btn-secondary" style="font-size: 0.75rem;">
+                🔄 Refresh
+            </button>
+        </div>
+        
+        <div class="table-container">
+            <table id="events-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Event</th>
+                        <th>Target</th>
+                        <th>Severity</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="5" style="text-align: center; padding: 2rem;">
+                            <div class="loading" style="justify-content: center;">
+                                <div class="spinner"></div>
+                                Loading events...
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+console.log('[REPORTS] JavaScript loaded');
+
+async function loadReport(type = 'summary') {
+    console.log('[REPORTS] Loading report:', type);
+    document.getElementById('report-loading').style.display = 'flex';
+    document.getElementById('report-content').style.display = 'none';
+    
+    try {
+        const resp = await fetch(`/api/reports?type=${type}`);
+        console.log('[REPORTS] Response:', resp.status);
+        
+        if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status);
+        }
+        
+        const data = await resp.json();
+        console.log('[REPORTS] Data:', data);
+        
+        const stats = data.stats || {};
+        const bySeverity = stats.by_severity || {};
+        
+        // Populate stats
+        const statsGrid = document.getElementById('report-stats');
+        statsGrid.innerHTML = `
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-cyan);">${stats.total_scans || 0}</div>
+                <div class="stat-label">Total Scans</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-green);">${stats.file_scans || 0}</div>
+                <div class="stat-label">File Scans</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-magenta);">${stats.onion_scans || 0}</div>
+                <div class="stat-label">.onion Scans</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--accent-red);">${stats.threats_found || 0}</div>
+                <div class="stat-label">Threats Found</div>
+            </div>
+        `;
+        
+        // Severity bars
+        const severityContainer = document.getElementById('severity-bars');
+        const severities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'CLEAN'];
+        const colors = {
+            'CRITICAL': 'var(--accent-red)',
+            'HIGH': '#ff7b72',
+            'MEDIUM': 'var(--accent-yellow)',
+            'LOW': 'var(--accent-cyan)',
+            'CLEAN': 'var(--accent-green)'
+        };
+        
+        const maxCount = Math.max(...Object.values(bySeverity), 1);
+        
+        severityContainer.innerHTML = severities.map(sev => {
+            const count = bySeverity[sev] || 0;
+            const percentage = maxCount > 0 ? (count / maxCount) * 100 : 0;
+            
+            return `
+                <div style="display: flex; align-items: center; margin-bottom: 0.75rem;">
+                    <span style="width: 80px; font-weight: 600; color: ${colors[sev]};">${sev}</span>
+                    <div style="flex: 1; height: 24px; background: var(--bg-dark); border-radius: 4px; overflow: hidden; margin: 0 1rem;">
+                        <div style="width: ${percentage}%; height: 100%; background: ${colors[sev]}; border-radius: 4px; transition: width 0.3s;"></div>
+                    </div>
+                    <span style="width: 40px; text-align: right; font-weight: 600;">${count}</span>
+                </div>
+            `;
+        }).join('');
+        
+        document.getElementById('report-loading').style.display = 'none';
+        document.getElementById('report-content').style.display = 'block';
+        
+        // Load events
+        loadEvents();
+        
+    } catch (error) {
+        console.error('[REPORTS] Failed to load report:', error);
+        document.getElementById('report-loading').innerHTML = 
+            `<div style="color: var(--accent-red);">Error: ${error.message}</div>`;
+    }
+}
+
+async function loadEvents() {
+    console.log('[REPORTS] Loading events...');
+    try {
+        const resp = await fetch('/api/logs?limit=50');
+        console.log('[REPORTS] Events response:', resp.status);
+        
+        if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status);
+        }
+        
+        const data = await resp.json();
+        const events = data.logs || [];
+        console.log('[REPORTS] Events count:', events.length);
+        
+        const tbody = document.querySelector('#events-table tbody');
+        
+        if (events.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">
+                        No events recorded yet.
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        tbody.innerHTML = events.slice().reverse().map(event => {
+            const severityClass = {
+                'CRITICAL': 'badge-critical',
+                'HIGH': 'badge-high',
+                'MEDIUM': 'badge-medium',
+                'LOW': 'badge-low',
+                'CLEAN': 'badge-clean',
+                'INFO': 'badge-clean'
+            }[event.severity] || 'badge-clean';
+            
+            const target = event.target ? event.target.split('/').pop() : 'N/A';
+            const details = event.details?.findings?.slice(0, 2).join(', ') || 
+                           (event.details ? JSON.stringify(event.details).slice(0, 50) + '...' : '-');
+            
+            return `
+                <tr>
+                    <td style="white-space: nowrap;">${formatDate(event.timestamp)}</td>
+                    <td><span class="badge badge-low">${event.event_type || 'UNKNOWN'}</span></td>
+                    <td title="${event.target || ''}" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${target}</td>
+                    <td><span class="badge ${severityClass}">${event.severity || 'UNKNOWN'}</span></td>
+                    <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis;" title="${details}">${details}</td>
+                </tr>
+            `;
+        }).join('');
+        
+    } catch (error) {
+        console.error('[REPORTS] Failed to load events:', error);
+        const tbody = document.querySelector('#events-table tbody');
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" style="text-align: center; padding: 2rem; color: var(--accent-red);">
+                    Error loading events: ${error.message}
+                </td>
+            </tr>
+        `;
+    }
+}
+
+async function exportPDF() {
+    console.log('[REPORTS] Exporting PDF...');
+    try {
+        showToast('Generating PDF...', 'info');
+        
+        const resp = await fetch('/api/reports/export', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ output: './reports/threat_report.pdf' })
+        });
+        
+        const data = await resp.json();
+        console.log('[REPORTS] Export response:', data);
+        
+        if (data.success) {
+            showToast('PDF exported!', 'success');
+            if (data.download_url) {
+                window.open(data.download_url, '_blank');
+            }
+        } else {
+            showToast(data.error || 'Export failed', 'error');
+        }
+    } catch (error) {
+        console.error('[REPORTS] Export error:', error);
+        showToast('Export failed: ' + error.message, 'error');
+    }
+}
+
+// Load on page load
+console.log('[REPORTS] Initializing...');
+loadReport('summary');
+{% endblock %}

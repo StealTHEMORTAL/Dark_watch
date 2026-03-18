@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+
+{% set active_page = "config" %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 1.5rem;">
+    <!-- General Settings -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">⚙️ General Settings</div>
+        </div>
+        
+        <div id="config-loading" class="loading" style="justify-content: center; padding: 2rem;">
+            <div class="spinner"></div>
+            Loading configuration...
+        </div>
+        
+        <form id="config-form" style="display: none;">
+            <div class="form-group">
+                <label class="form-label">Watch Directory</label>
+                <input type="text" name="watch_directory" class="form-input" id="cfg-watch_dir">
+                <p style="margin-top: 0.25rem; color: var(--text-secondary); font-size: 0.75rem;">
+                    Directory to monitor for new files
+                </p>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Scan Interval (seconds)</label>
+                <input type="number" name="scan_interval_seconds" class="form-input" id="cfg-interval" min="1" max="300">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Max File Size (MB)</label>
+                <input type="number" name="max_file_size_mb" class="form-input" id="cfg-max_size" min="1" max="1000">
+            </div>
+            
+            <div class="form-group">
+                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                    <input type="checkbox" name="yara_fast_mode" id="cfg-fast_mode" style="width: auto;">
+                    <span>YARA Fast Mode (prioritize high-confidence rules)</span>
+                </label>
+            </div>
+            
+            <div class="form-group">
+                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                    <input type="checkbox" name="auto_quarantine" id="cfg-quarantine" style="width: auto;">
+                    <span>Auto-quarantine detected threats</span>
+                </label>
+            </div>
+            
+            <div class="form-group">
+                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                    <input type="checkbox" name="notifications_enabled" id="cfg-notifications" style="width: auto;">
+                    <span>Desktop notifications</span>
+                </label>
+            </div>
+            
+            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
+                💾 Save Settings
+            </button>
+        </form>
+    </div>
+    
+    <!-- API Keys -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">🔑 API Configuration</div>
+        </div>
+        
+        <form id="api-form">
+            <div class="form-group">
+                <label class="form-label">VirusTotal API Key</label>
+                <input type="password" name="virustotal_api_key" class="form-input" id="cfg-vt_key" placeholder="Enter your API key">
+                <p style="margin-top: 0.25rem; color: var(--text-secondary); font-size: 0.75rem;">
+                    <a href="https://www.virustotal.com/gui/join-us" target="_blank" style="color: var(--accent-cyan);">
+                        Get free API key from VirusTotal →
+                    </a>
+                </p>
+            </div>
+            
+            <button type="submit" class="btn btn-secondary" style="width: 100%; justify-content: center;">
+                💾 Save API Key
+            </button>
+        </form>
+        
+        <hr style="border: none; border-top: 1px solid var(--border); margin: 1.5rem 0;">
+        
+        <div class="card-title" style="font-size: 1rem; margin-bottom: 1rem;">🧅 Tor Settings</div>
+        
+        <form id="tor-form">
+            <div class="form-group">
+                <label class="form-label">Tor SOCKS Port</label>
+                <input type="number" name="tor_socks_port" class="form-input" id="cfg-tor_port" value="9050">
+                <p style="margin-top: 0.25rem; color: var(--text-secondary); font-size: 0.75rem;">
+                    Default: 9050 (Tor service) or 9150 (Tor Browser)
+                </p>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Tor Control Port</label>
+                <input type="number" name="tor_control_port" class="form-input" id="cfg-tor_control" value="9051">
+            </div>
+            
+            <button type="submit" class="btn btn-secondary" style="width: 100%; justify-content: center;">
+                💾 Save Tor Settings
+            </button>
+        </form>
+    </div>
+    
+    <!-- SMTP Settings -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">📧 Email Alerts (Optional)</div>
+        </div>
+        
+        <form id="smtp-form">
+            <div class="form-group">
+                <label class="form-label">SMTP Host</label>
+                <input type="text" name="smtp_host" class="form-input" id="cfg-smtp_host" placeholder="smtp.gmail.com">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">SMTP Port</label>
+                <input type="number" name="smtp_port" class="form-input" id="cfg-smtp_port" value="587">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">SMTP Username</label>
+                <input type="text" name="smtp_user" class="form-input" id="cfg-smtp_user">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">SMTP Password</label>
+                <input type="password" name="smtp_pass" class="form-input" id="cfg-smtp_pass">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Alert Email</label>
+                <input type="email" name="alert_email" class="form-input" id="cfg-alert_email" placeholder="your@email.com">
+            </div>
+            
+            <button type="submit" class="btn btn-secondary" style="width: 100%; justify-content: center;">
+                💾 Save Email Settings
+            </button>
+        </form>
+    </div>
+    
+    <!-- Paths -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">📁 Path Configuration</div>
+        </div>
+        
+        <form id="paths-form">
+            <div class="form-group">
+                <label class="form-label">YARA Rules Directory</label>
+                <input type="text" name="yara_rules_dir" class="form-input" id="cfg-yara_dir">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Log File Path</label>
+                <input type="text" name="log_file" class="form-input" id="cfg-log_file">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Reports Directory</label>
+                <input type="text" name="report_dir" class="form-input" id="cfg-report_dir">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Quarantine Directory</label>
+                <input type="text" name="quarantine_dir" class="form-input" id="cfg-quarantine_dir">
+            </div>
+            
+            <button type="submit" class="btn btn-secondary" style="width: 100%; justify-content: center;">
+                💾 Save Paths
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+let currentConfig = {};
+
+async function loadConfig() {
+    try {
+        const response = await fetch('/api/config');
+        currentConfig = await response.json();
+        
+        // Populate form fields
+        document.getElementById('cfg-watch_dir').value = currentConfig.watch_directory || '';
+        document.getElementById('cfg-interval').value = currentConfig.scan_interval_seconds || 10;
+        document.getElementById('cfg-max_size').value = currentConfig.max_file_size_mb || 100;
+        document.getElementById('cfg-fast_mode').checked = currentConfig.yara_fast_mode || false;
+        document.getElementById('cfg-quarantine').checked = currentConfig.auto_quarantine || false;
+        document.getElementById('cfg-notifications').checked = currentConfig.notifications_enabled || false;
+        
+        document.getElementById('cfg-vt_key').value = currentConfig.virustotal_api_key || '';
+        document.getElementById('cfg-tor_port').value = currentConfig.tor_socks_port || 9050;
+        document.getElementById('cfg-tor_control').value = currentConfig.tor_control_port || 9051;
+        
+        document.getElementById('cfg-smtp_host').value = currentConfig.smtp_host || '';
+        document.getElementById('cfg-smtp_port').value = currentConfig.smtp_port || 587;
+        document.getElementById('cfg-smtp_user').value = currentConfig.smtp_user || '';
+        document.getElementById('cfg-smtp_pass').value = currentConfig.smtp_pass || '';
+        document.getElementById('cfg-alert_email').value = currentConfig.alert_email || '';
+        
+        document.getElementById('cfg-yara_dir').value = currentConfig.yara_rules_dir || '';
+        document.getElementById('cfg-log_file').value = currentConfig.log_file || '';
+        document.getElementById('cfg-report_dir').value = currentConfig.report_dir || '';
+        document.getElementById('cfg-quarantine_dir').value = currentConfig.quarantine_dir || '';
+        
+        document.getElementById('config-loading').style.display = 'none';
+        document.getElementById('config-form').style.display = 'block';
+        
+    } catch (error) {
+        showToast('Failed to load config: ' + error.message, 'error');
+    }
+}
+
+async function saveConfig(updates) {
+    try {
+        const response = await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(updates)
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast(`Saved ${data.updated.length} setting(s)`, 'success');
+            return true;
+        } else {
+            showToast(data.error || 'Save failed', 'error');
+            return false;
+        }
+    } catch (error) {
+        showToast('Save failed: ' + error.message, 'error');
+        return false;
+    }
+}
+
+// Form handlers
+document.getElementById('config-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const updates = {
+        watch_directory: formData.get('watch_directory'),
+        scan_interval_seconds: parseInt(formData.get('scan_interval_seconds')),
+        max_file_size_mb: parseInt(formData.get('max_file_size_mb')),
+        yara_fast_mode: document.getElementById('cfg-fast_mode').checked,
+        auto_quarantine: document.getElementById('cfg-quarantine').checked,
+        notifications_enabled: document.getElementById('cfg-notifications').checked
+    };
+    await saveConfig(updates);
+});
+
+document.getElementById('api-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    await saveConfig({
+        virustotal_api_key: formData.get('virustotal_api_key')
+    });
+});
+
+document.getElementById('tor-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    await saveConfig({
+        tor_socks_port: parseInt(formData.get('tor_socks_port')),
+        tor_control_port: parseInt(formData.get('tor_control_port'))
+    });
+});
+
+document.getElementById('smtp-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    await saveConfig({
+        smtp_host: formData.get('smtp_host'),
+        smtp_port: parseInt(formData.get('smtp_port')),
+        smtp_user: formData.get('smtp_user'),
+        smtp_pass: formData.get('smtp_pass'),
+        alert_email: formData.get('alert_email')
+    });
+});
+
+document.getElementById('paths-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    await saveConfig({
+        yara_rules_dir: formData.get('yara_rules_dir'),
+        log_file: formData.get('log_file'),
+        report_dir: formData.get('report_dir'),
+        quarantine_dir: formData.get('quarantine_dir')
+    });
+});
+
+// Load on page load
+loadConfig();
+{% endblock %}
